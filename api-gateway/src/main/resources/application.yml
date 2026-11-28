@@ -1,0 +1,37 @@
+server:
+  port: 8080
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    gateway:
+      routes:
+        - id: auth-login
+          uri: lb://auth-service
+          predicates:
+            - Path=/api/auth/**
+        - id: employees
+          uri: lb://auth-service
+          predicates:
+            - Path=/api/employees/**
+        - id: categories
+          uri: lb://category-service
+          predicates:
+            - Path=/api/categories/**
+        - id: expenses
+          uri: lb://expense-service
+          predicates:
+            - Path=/api/expenses/**
+        - id: reports
+          uri: lb://report-service
+          predicates:
+            - Path=/api/reports/**
+app:
+  jwt:
+    secret: spendwise-enterprise-demo-secret-key-change-in-production-2026
+eureka:
+  client:
+    service-url:
+      defaultZone: http://localhost:8761/eureka
+  instance:
+    prefer-ip-address: true

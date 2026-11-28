@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpendWise Enterprise</title>
+<style>
+  :root{--ink:#1f2540;--muted:#6b7392;--line:#e3e6f2;--bg:#f4f6fb;--card:#fff;--brand:#4f46e5;--brand2:#eef0ff;--ok:#1d9a6c;--warn:#d98a00;--bad:#d64545}
+  *{box-sizing:border-box} body{margin:0;font-family:Segoe UI,Calibri,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:#1f2540;color:#fff;display:flex;align-items:center;gap:12px;padding:12px 24px;flex-wrap:wrap}
+  header h1{font-size:20px;margin:0;flex:1} .pill{background:#ffffff22;border-radius:20px;padding:5px 12px;font-size:13px}
+  button{font:inherit;cursor:pointer;border:0;border-radius:8px;padding:8px 14px;background:var(--brand);color:#fff}
+  button.ghost{background:#ffffff22} button.sm{padding:4px 10px;font-size:13px} button.ok{background:var(--ok)} button.bad{background:var(--bad)} button.grey{background:#8b92b0}
+  nav{display:flex;gap:8px;padding:16px 24px 0;flex-wrap:wrap} nav button{background:#fff;color:var(--ink);border:1px solid var(--line)} nav button.on{background:var(--brand);color:#fff}
+  main{padding:16px 24px 40px;max-width:1200px;margin:auto}
+  .card{background:var(--card);border-radius:14px;padding:20px;margin-bottom:18px;box-shadow:0 1px 4px #1f254014}
+  h2{margin:0 0 14px;font-size:18px} h3{margin:18px 0 8px;font-size:15px}
+  .grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+  .stat{background:var(--brand2);border-radius:12px;padding:14px} .stat small{color:var(--muted)} .stat b{display:block;font-size:24px;margin-top:4px}
+  form{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));align-items:end}
+  label{font-size:12px;color:var(--muted);display:block;margin-bottom:4px}
+  input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:#fbfbff}
+  table{width:100%;border-collapse:collapse;font-size:14px} th{text-align:left;color:var(--muted);font-size:12px;padding:8px;border-bottom:2px solid var(--line)}
+  td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+  .tag{border-radius:12px;padding:2px 10px;font-size:12px;font-weight:600;display:inline-block}
+  .PENDING,.WARNING{background:#fff3d6;color:#9a6700} .APPROVED,.OK,.Active{background:#d9f5e8;color:#11704c} .REJECTED,.EXCEEDED,.Inactive{background:#fde0e0;color:#a22a2a} .HR{background:#e4e0ff;color:#3d33b8} .EMPLOYEE{background:#e8eefc;color:#2d4f9e}
+  .bar{height:10px;background:#eceef8;border-radius:6px;overflow:hidden;margin:4px 0 12px} .bar i{display:block;height:100%;background:var(--ok)} .bar i.WARNING{background:var(--warn)} .bar i.EXCEEDED{background:var(--bad)}
+  .row{display:flex;justify-content:space-between;font-size:14px} .muted{color:var(--muted);font-size:13px}
+  #login{max-width:380px;margin:90px auto;background:#fff;border-radius:16px;padding:28px;box-shadow:0 6px 24px #1f254022}
+  #login input{margin-bottom:12px} #msg{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);padding:10px 18px;border-radius:10px;color:#fff;display:none;z-index:9}
+  .scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<div id="login">
+  <h2>SpendWise Enterprise</h2>
+  <p class="muted">Corporate expense &amp; budget reconciliation</p>
+  <label>Username</label><input id="u" autocomplete="username">
+  <label>Password</label><input id="p" type="password" autocomplete="current-password" onkeydown="if(event.key==='Enter')login()">
+  <button style="width:100%" onclick="login()">Sign in</button>
+  <p class="muted">Demo - HR: <b>hr / hr123</b> &nbsp; Employee: <b>ravi / emp123</b></p>
+</div>
+<div id="app" hidden>
+  <header><h1>SpendWise Enterprise</h1><span class="pill" id="who"></span><span class="pill" id="served">served by -</span><button class="ghost" onclick="logout()">Logout</button></header>
+  <nav id="tabs"></nav>
+  <main id="view"></main>
+</div>
+<div id="msg"></div>
+<script>
+const $ = s => document.querySelector(s);
+let me = JSON.parse(localStorage.getItem('sw_me') || 'null');
+let cats = [];
+const fmt = n => '\u20B9' + Number(n || 0).toLocaleString('en-IN');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const thisMonth = () => new Date().toISOString().slice(0, 7);
+const today = () => new Date().toISOString().slice(0, 10);
+
+function toast(text, bad) {
+  const m = $('#msg'); m.textContent = text; m.style.background = bad ? '#d64545' : '#1d9a6c'; m.style.display = 'block';
+  clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = 'none', 3200);
+}
+
+async function api(path, method = 'GET', body) {
+  const headers = {'Content-Type': 'application/json'};
+  if (me) headers.Authorization = 'Bearer ' + me.token;
+  const r = await fetch(path, {method, headers, body: body ? JSON.stringify(body) : undefined});
+  const served = r.headers.get('X-Served-By');
+  if (served) $('#served').textContent = 'served by ' + served;
+  if (r.status === 401 && path !== '/api/auth/login') { logout(); throw new Error('Session expired, please sign in again'); }
+  const text = await r.text(); let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (e) {}
+  if (!r.ok) throw new Error((data && data.message) || ('Request failed (' + r.status + ')'));
+  return data;
+}
+const run = fn => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, true); } };
+
+const login = run(async () => {
+  me = await api('/api/auth/login', 'POST', {username: $('#u').value, password: $('#p').value});
+  localStorage.setItem('sw_me', JSON.stringify(me)); start();
+});
+function logout() { me = null; localStorage.removeItem('sw_me'); $('#app').hidden = true; $('#login').hidden = false; $('#p').value = ''; }
+
+const TABS = {
+  HR: [['dashboard', 'Dashboard'], ['approvals', 'Approvals'], ['employees', 'Employees'], ['categories', 'Categories']],
+  EMPLOYEE: [['myexpenses', 'My Expenses'], ['myreport', 'My Report']]
+};
+function start() {
+  if (!me) return;
+  $('#login').hidden = true; $('#app').hidden = false;
+  $('#who').textContent = me.fullName + ' \u00B7 ' + me.role + ' \u00B7 ' + me.department;
+  const tabs = TABS[me.role] || TABS.EMPLOYEE;
+  $('#tabs').innerHTML = tabs.map(t => `<button data-t="${t[0]}" onclick="show('${t[0]}')">${t[1]}</button>`).join('');
+  show(tabs[0][0]);
+}
+const show = run(async tab => {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === tab));
+  $('#view').innerHTML = '<p class="muted">Loading...</p>';
+  await VIEWS[tab]();
+});
+
+/* ---------- reports ---------- */
+function catBars(list) {
+  return list.map(c => `<div class="row"><span>${esc(c.category)} <span class="tag ${c.status}">${c.status}</span></span><span>${fmt(c.spent)} / ${fmt(c.budget)} (${c.percent}%)</span></div>
+    <div class="bar"><i class="${c.status}" style="width:${Math.min(100, c.percent)}%"></i></div>`).join('');
+}
+function nameList(list, empty) {
+  return list.length ? `<table>${list.map(x => `<tr><td>${esc(x.name)}</td><td style="text-align:right"><b>${fmt(x.amount)}</b></td></tr>`).join('')}</table>` : `<p class="muted">${empty}</p>`;
+}
+async function loadDashboard(month) {
+  const r = await api('/api/reports/monthly?month=' + month);
+  $('#rep').innerHTML = `
+    <div class="grid">
+      <div class="stat"><small>Approved spend</small><b>${fmt(r.approvedTotal)}</b></div>
+      <div class="stat"><small>Total monthly budget</small><b>${fmt(r.totalBudget)}</b></div>
+      <div class="stat"><small>Remaining</small><b style="color:${r.remaining < 0 ? 'var(--bad)' : 'inherit'}">${fmt(r.remaining)}</b></div>
+      <div class="stat"><small>Awaiting approval</small><b>${r.pendingCount} <span class="muted">(${fmt(r.pendingAmount)})</span></b></div>
+      <div class="stat"><small>Claims / rejected</small><b>${r.totalClaims} / ${r.rejectedCount}</b></div>
+    </div>
+    <div class="card" style="margin-top:18px"><h2>Budget check by category</h2>${catBars(r.byCategory)}</div>
+    <div class="grid">
+      <div class="card"><h2>Spend by department</h2>${nameList(r.byDepartment, 'No approved spend yet')}</div>
+      <div class="card"><h2>Top spenders</h2>${nameList(r.topSpenders, 'No approved spend yet')}</div>
+    </div>`;
+}
+async function loadMyReport(month) {
+  const r = await api('/api/reports/monthly?month=' + month);
+  $('#rep').innerHTML = `
+    <div class="grid">
+      <div class="stat"><small>Approved</small><b>${fmt(r.approvedTotal)}</b></div>
+      <div class="stat"><small>Waiting for approval</small><b>${fmt(r.pendingAmount)}</b></div>
+      <div class="stat"><small>Claims submitted</small><b>${r.totalClaims}</b></div>
+      <div class="stat"><small>Approved / Pending / Rejected</small><b>${r.approvedCount} / ${r.pendingCount} / ${r.rejectedCount}</b></div>
+    </div>
+    <div class="card" style="margin-top:18px"><h2>My approved spend by category</h2>${nameList(r.byCategory, 'Nothing approved this month')}</div>`;
+}
+const monthBar = fn => `<div class="card"><form onsubmit="event.preventDefault();${fn}(this.m.value)"><div><label>Month</label><input type="month" name="m" id="m" value="${thisMonth()}"></div><div><button>Show report</button></div></form></div><div id="rep"></div>`;
+window.loadDashboard = run(loadDashboard); window.loadMyReport = run(loadMyReport);
+
+/* ---------- expense tables ---------- */
+function expenseRows(list, mode) {
+  if (!list.length) return `<tr><td colspan="7" class="muted">No expenses found.</td></tr>`;
+  return list.map(e => `<tr>
+    <td>${e.expenseDate}</td>
+    ${mode === 'hr' ? `<td>${esc(e.employeeName)}<br><span class="muted">${esc(e.department)}</span></td>` : ''}
+    <td>${esc(e.title)}${e.description ? `<br><span class="muted">${esc(e.description)}</span>` : ''}</td>
+    <td>${esc(e.categoryName)}</td><td><b>${fmt(e.amount)}</b></td>
+    <td><span class="tag ${e.status}">${e.status}</span>${e.reviewedBy ? `<br><span class="muted">by ${esc(e.reviewedBy)}${e.reviewComment ? ': ' + esc(e.reviewComment) : ''}</span>` : ''}</td>
+    <td>${mode === 'hr' && e.status === 'PENDING' ? `<button class="sm ok" onclick="review(${e.id},'APPROVED')">Approve</button> <button class="sm bad" onclick="review(${e.id},'REJECTED')">Reject</button>`
+        : mode === 'me' && e.status === 'PENDING' ? `<button class="sm grey" onclick="delExpense(${e.id})">Delete</button>` : ''}</td></tr>`).join('');
+}
+
+/* ---------- views ---------- */
+const VIEWS = {
+  async dashboard() {
+    $('#view').innerHTML = monthBar('loadDashboard'); await loadDashboard(thisMonth());
+  },
+  async myreport() {
+    $('#view').innerHTML = monthBar('loadMyReport'); await loadMyReport(thisMonth());
+  },
+  async approvals() {
+    $('#view').innerHTML = `<div class="card"><h2>Expense claims</h2>
+      <form onsubmit="event.preventDefault();loadApprovals()"><div><label>Status</label><select id="st"><option value="PENDING">Pending</option><option value="">All</option><option value="APPROVED">Approved</option><option value="REJECTED">Rejected</option></select></div>
+      <div><label>Month (optional)</label><input type="month" id="am"></div><div><button>Filter</button></div></form></div>
+      <div class="card scroll"><table><thead><tr><th>Date</th><th>Employee</th><th>Claim</th><th>Category</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>`;
+    await loadApprovals();
+  },
+  async employees() {
+    $('#view').innerHTML = `<div class="card"><h2>Add employee</h2>
+      <form onsubmit="event.preventDefault();addEmployee(this)">
+        <div><label>Username</label><input name="username" required></div><div><label>Temporary password</label><input name="password" type="password" minlength="6" required></div>
+        <div><label>Full name</label><input name="fullName" required></div><div><label>Email</label><input name="email" type="email" required></div>
+        <div><label>Department</label><input name="department" required></div><div><label>Designation</label><input name="designation" required></div>
+        <div><label>Role</label><select name="role"><option>EMPLOYEE</option><option>HR</option></select></div><div><button>Add employee</button></div></form></div>
+      <div class="card scroll"><h2>Employee directory</h2><table><thead><tr><th>Code</th><th>Name</th><th>Department</th><th>Designation</th><th>Email</th><th>Role</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>`;
+    await loadEmployees();
+  },
+  async categories() {
+    $('#view').innerHTML = `<div class="card"><h2>New category</h2>
+      <form onsubmit="event.preventDefault();addCategory(this)"><div><label>Name</label><input name="name" required></div>
+      <div><label>Monthly budget (\u20B9)</label><input name="monthlyBudget" type="number" min="0" required></div>
+      <div><label>Description</label><input name="description"></div><div><button>Save category</button></div></form></div>
+      <div class="card scroll"><h2>Categories &amp; budgets</h2><table><thead><tr><th>Name</th><th>Monthly budget</th><th>Description</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>`;
+    await loadCategories();
+  },
+  async myexpenses() {
+    cats = await api('/api/categories?activeOnly=true');
+    $('#view').innerHTML = `<div class="card"><h2>Submit an expense claim</h2>
+      <form onsubmit="event.preventDefault();addExpense(this)"><div><label>Title</label><input name="title" required></div>
+      <div><label>Amount (\u20B9)</label><input name="amount" type="number" min="1" step="0.01" required></div>
+      <div><label>Category</label><select name="categoryId">${cats.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
+      <div><label>Date</label><input name="expenseDate" type="date" value="${today()}" max="${today()}" required></div>
+      <div><label>Notes</label><input name="description"></div><div><button>Submit claim</button></div></form></div>
+      <div class="card scroll"><h2>My claims</h2><table><thead><tr><th>Date</th><th>Claim</th><th>Category</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>`;
+    await loadMine();
+  }
+};
+
+/* ---------- actions ---------- */
+window.loadApprovals = run(async () => {
+  const q = new URLSearchParams(); if ($('#st').value) q.set('status', $('#st').value); if ($('#am').value) q.set('month', $('#am').value);
+  $('#rows').innerHTML = expenseRows(await api('/api/expenses?' + q), 'hr');
+});
+window.review = run(async (id, decision) => {
+  let comment = '';
+  if (decision === 'REJECTED') { comment = prompt('Reason for rejecting this claim:'); if (!comment) return; }
+  await api('/api/expenses/' + id + '/review', 'PATCH', {decision, comment});
+  toast('Claim ' + decision.toLowerCase()); await loadApprovals();
+});
+async function loadMine() { $('#rows').innerHTML = expenseRows(await api('/api/expenses/my'), 'me'); }
+window.addExpense = run(async f => {
+  const d = Object.fromEntries(new FormData(f)); d.categoryId = Number(d.categoryId); d.amount = Number(d.amount);
+  await api('/api/expenses', 'POST', d); toast('Claim submitted for approval'); f.reset(); f.expenseDate.value = today(); await loadMine();
+});
+window.delExpense = run(async id => { if (!confirm('Delete this pending claim?')) return; await api('/api/expenses/' + id, 'DELETE'); toast('Claim deleted'); await loadMine(); });
+
+async function loadEmployees() {
+  const list = await api('/api/employees');
+  $('#rows').innerHTML = list.map(e => `<tr><td>${esc(e.employeeCode)}</td><td>${esc(e.fullName)}</td><td>${esc(e.department)}</td><td>${esc(e.designation)}</td><td>${esc(e.email)}</td>
+    <td><span class="tag ${e.role}">${e.role}</span></td><td><span class="tag ${e.active ? 'Active' : 'Inactive'}">${e.active ? 'Active' : 'Inactive'}</span></td>
+    <td>${e.id === me.userId ? '' : `<button class="sm ${e.active ? 'grey' : 'ok'}" onclick="toggleEmployee(${e.id})">${e.active ? 'Deactivate' : 'Activate'}</button>`}</td></tr>`).join('');
+}
+window.addEmployee = run(async f => { await api('/api/employees', 'POST', Object.fromEntries(new FormData(f))); toast('Employee added'); f.reset(); await loadEmployees(); });
+window.toggleEmployee = run(async id => { await api('/api/employees/' + id + '/status', 'PATCH'); await loadEmployees(); });
+
+async function loadCategories() {
+  const list = await api('/api/categories');
+  $('#rows').innerHTML = list.map(c => `<tr><td><b>${esc(c.name)}</b></td><td>${fmt(c.monthlyBudget)}</td><td>${esc(c.description)}</td>
+    <td><span class="tag ${c.active ? 'Active' : 'Inactive'}">${c.active ? 'Active' : 'Inactive'}</span></td>
+    <td><button class="sm ${c.active ? 'grey' : 'ok'}" onclick="toggleCategory(${c.id})">${c.active ? 'Deactivate' : 'Activate'}</button></td></tr>`).join('');
+}
+window.addCategory = run(async f => { const d = Object.fromEntries(new FormData(f)); d.monthlyBudget = Number(d.monthlyBudget); await api('/api/categories', 'POST', d); toast('Category saved'); f.reset(); await loadCategories(); });
+window.toggleCategory = run(async id => { await api('/api/categories/' + id + '/status', 'PATCH'); await loadCategories(); });
+
+window.login = login; window.logout = logout; window.show = show;
+start();
+</script>
+</body>
+</html>

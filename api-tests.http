@@ -1,0 +1,68 @@
+### SpendWise Enterprise - quick API tests
+### Works with the REST Client extension in VS Code or the built-in HTTP client in IntelliJ.
+### Run the "login" request first, then the others.
+
+### 1. HR login (copy the token into the variable below)
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{ "username": "hr", "password": "hr123" }
+
+###
+@hrToken = PASTE_HR_TOKEN_HERE
+@empToken = PASTE_EMPLOYEE_TOKEN_HERE
+
+### 2. Employee login
+POST http://localhost:8080/api/auth/login
+Content-Type: application/json
+
+{ "username": "ravi", "password": "emp123" }
+
+### 3. HR: list employees
+GET http://localhost:8080/api/employees
+Authorization: Bearer {{hrToken}}
+
+### 4. HR: add an employee
+POST http://localhost:8080/api/employees
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{ "username": "sneha", "password": "emp123", "fullName": "Sneha Nair", "email": "sneha.nair@spendwise.com",
+  "department": "Engineering", "designation": "QA Engineer", "role": "EMPLOYEE" }
+
+### 5. Anyone: list categories
+GET http://localhost:8080/api/categories
+Authorization: Bearer {{empToken}}
+
+### 6. Employee: submit an expense (Expense -> Category call happens here)
+POST http://localhost:8080/api/expenses
+Authorization: Bearer {{empToken}}
+Content-Type: application/json
+
+{ "title": "Taxi to client office", "amount": 850, "categoryId": 1, "expenseDate": "2026-11-20", "description": "Airport pickup" }
+
+### 7. Employee: my claims
+GET http://localhost:8080/api/expenses/my
+Authorization: Bearer {{empToken}}
+
+### 8. HR: pending claims
+GET http://localhost:8080/api/expenses?status=PENDING
+Authorization: Bearer {{hrToken}}
+
+### 9. HR: approve claim 4
+PATCH http://localhost:8080/api/expenses/4/review
+Authorization: Bearer {{hrToken}}
+Content-Type: application/json
+
+{ "decision": "APPROVED", "comment": "Looks fine" }
+
+### 10. HR: company report (Report -> Expense and Report -> Category calls)
+GET http://localhost:8080/api/reports/monthly?month=2026-11
+Authorization: Bearer {{hrToken}}
+
+### 11. Security check: no token -> 401
+GET http://localhost:8080/api/expenses/my
+
+### 12. Security check: employee tries an HR action -> 403
+GET http://localhost:8080/api/employees
+Authorization: Bearer {{empToken}}
